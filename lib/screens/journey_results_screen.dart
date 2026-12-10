@@ -7,13 +7,19 @@ import '../widgets/bottom_nav.dart';
 class JourneyResultsScreen extends StatefulWidget {
   final Stop origin;
   final Stop destination;
-  final bool accessible;
+  final String accessibility;
+  final bool bicycle;
+  final String mode;
+  final DateTime? dateTime;
 
   const JourneyResultsScreen({
     super.key,
     required this.origin,
     required this.destination,
-    required this.accessible,
+    required this.accessibility,
+    required this.bicycle,
+    this.mode = 'now',
+    this.dateTime,
   });
 
   @override
@@ -37,7 +43,10 @@ class _JourneyResultsScreenState extends State<JourneyResultsScreen> {
     return service.searchJourneys(
       originId: widget.origin.id,
       destinationId: widget.destination.id,
-      accessible: widget.accessible,
+      accessibility: widget.accessibility,
+      bicycle: widget.bicycle,
+      mode: widget.mode,
+      dateTime: widget.dateTime,
     );
   }
 
@@ -47,72 +56,127 @@ class _JourneyResultsScreenState extends State<JourneyResultsScreen> {
     });
   }
 
-  String formatTime(dynamic value, dynamic serviceDate) {
+  DateTime? parseTime(dynamic value, dynamic date) {
     final parts = value.toString().split(':');
-    final date = DateTime.tryParse(serviceDate.toString());
+    final serviceDate = DateTime.tryParse(date.toString());
 
-    if (parts.length < 2 || date == null) {
-      return value?.toString() ?? '--:--';
+    if (parts.length < 2 || serviceDate == null) {
+      return null;
     }
 
-    final hour = int.tryParse(parts[0]);
-    final minute = int.tryParse(parts[1]);
+    final hours = int.tryParse(parts[0]);
+    final minutes = int.tryParse(parts[1]);
+    final seconds = parts.length > 2 ? int.tryParse(parts[2]) ?? 0 : 0;
 
-    if (hour == null || minute == null) {
-      return value.toString();
+    if (hours == null || minutes == null) {
+      return null;
     }
 
-    final time = date.add(Duration(hours: hour, minutes: minute));
+    return serviceDate.add(
+      Duration(hours: hours, minutes: minutes, seconds: seconds),
+    );
+  }
+
+  String formatTime(dynamic value, dynamic date) {
+    final time = parseTime(value, date);
+
+    if (time == null) {
+      return '--:--';
+    }
 
     final h = time.hour.toString().padLeft(2, '0');
     final m = time.minute.toString().padLeft(2, '0');
-    final d = time.day.toString().padLeft(2, '0');
-    final month = time.month.toString().padLeft(2, '0');
 
-    return '$h:$m · $d/$month';
+    return '$h:$m';
   }
 
-  Widget accessibilityItem(String label, dynamic value) {
+  String formatDate(DateTime? date) {
+    if (date == null) return '';
+
+    final d = date.day.toString().padLeft(2, '0');
+    final m = date.month.toString().padLeft(2, '0');
+
+    return '$d/$m/${date.year}';
+  }
+
+  String durationText(Map<String, dynamic> trip) {
+    final departure = parseTime(trip['departure_time'], trip['service_date']);
+
+    final arrival = parseTime(trip['arrival_time'], trip['service_date']);
+
+    if (departure == null || arrival == null) {
+      return 'Duração desconhecida';
+    }
+
+    final duration = arrival.difference(departure);
+
+    if (duration.isNegative) {
+      return 'Duração desconhecida';
+    }
+
+    if (duration.inMinutes < 1) {
+      return 'Menos de 1 minuto';
+    }
+
+    if (duration.inHours == 0) {
+      return '${duration.inMinutes} min';
+    }
+
+    return '${duration.inHours} h '
+        '${duration.inMinutes % 60} min';
+  }
+
+  Widget accessibilityItem({
+    required String label,
+    required dynamic value,
+    required IconData itemIcon,
+    bool bicycle = false,
+  }) {
     final code = int.tryParse(value.toString()) ?? 0;
 
     final Color color;
-    final IconData icon;
     final String text;
+    final IconData statusIcon;
 
     if (code == 1) {
       color = const Color(0xFF166534);
-      icon = Icons.check_circle_outline;
-      text = 'Acessível';
+      text = bicycle ? 'Permitido' : 'Acessível';
+      statusIcon = Icons.check_circle_outline;
     } else if (code == 2) {
       color = const Color(0xFFB91C1C);
-      icon = Icons.cancel_outlined;
-      text = 'Não acessível';
+      text = bicycle ? 'Não permitido' : 'Não acessível';
+      statusIcon = Icons.cancel_outlined;
     } else {
       color = const Color(0xFF854D0E);
-      icon = Icons.help_outline;
-      text = 'Informação desconhecida';
+      text = 'Desconhecido';
+      statusIcon = Icons.help_outline;
     }
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 9),
       child: Row(
         children: [
-          Icon(icon, color: color, size: 28),
+          Icon(itemIcon, color: primary, size: 26),
+
           const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label, style: const TextStyle(fontSize: 17)),
-                Text(
-                  text,
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
+
+          Expanded(child: Text(label, style: const TextStyle(fontSize: 17))),
+
+          const SizedBox(width: 8),
+
+          Icon(statusIcon, color: color, size: 23),
+
+          const SizedBox(width: 6),
+
+          Flexible(
+            child: Text(
+              text,
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                color: color,
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
         ],
@@ -120,8 +184,30 @@ class _JourneyResultsScreenState extends State<JourneyResultsScreen> {
     );
   }
 
+  Widget timeColumn(String label, dynamic time, dynamic date) {
+    return Column(
+      children: [
+        Text(label, style: const TextStyle(fontSize: 16)),
+        const SizedBox(height: 5),
+        Text(
+          formatTime(time, date),
+          style: const TextStyle(
+            color: primary,
+            fontSize: 30,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        Text(
+          formatDate(parseTime(time, date)),
+          style: const TextStyle(fontSize: 14),
+        ),
+      ],
+    );
+  }
+
   Widget journeyCard(Map<String, dynamic> trip) {
     final status = trip['accessibility_status'];
+    final fictional = trip['fictional_accessibility'] == true;
 
     final Color statusColor;
     final String statusText;
@@ -129,7 +215,7 @@ class _JourneyResultsScreenState extends State<JourneyResultsScreen> {
 
     if (status == 'accessible') {
       statusColor = const Color(0xFF166534);
-      statusText = 'Acessibilidade indicada';
+      statusText = 'Viagem acessível';
       statusIcon = Icons.accessible;
     } else if (status == 'not_accessible') {
       statusColor = const Color(0xFFB91C1C);
@@ -137,7 +223,7 @@ class _JourneyResultsScreenState extends State<JourneyResultsScreen> {
       statusIcon = Icons.cancel_outlined;
     } else {
       statusColor = const Color(0xFF854D0E);
-      statusText = 'Acessibilidade não confirmada';
+      statusText = 'Acessibilidade desconhecida';
       statusIcon = Icons.help_outline;
     }
 
@@ -146,14 +232,14 @@ class _JourneyResultsScreenState extends State<JourneyResultsScreen> {
       margin: const EdgeInsets.only(bottom: 18),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     color: primary,
                     borderRadius: BorderRadius.circular(12),
@@ -162,16 +248,54 @@ class _JourneyResultsScreenState extends State<JourneyResultsScreen> {
                     trip['route_short_name'] ?? trip['route_id'] ?? '',
                     style: const TextStyle(
                       color: Colors.white,
-                      fontSize: 23,
+                      fontSize: 25,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                 ),
+
                 const SizedBox(width: 14),
-                const Expanded(
-                  child: Text(
-                    'Autocarro direto',
-                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Autocarro direto',
+                        style: TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        trip['trip_headsign'] ?? '',
+                        style: const TextStyle(fontSize: 15),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 20),
+
+            Row(
+              children: [
+                Expanded(
+                  child: timeColumn(
+                    'Partida',
+                    trip['departure_time'],
+                    trip['service_date'],
+                  ),
+                ),
+
+                const Icon(Icons.arrow_forward, color: primary, size: 28),
+
+                Expanded(
+                  child: timeColumn(
+                    'Chegada',
+                    trip['arrival_time'],
+                    trip['service_date'],
                   ),
                 ),
               ],
@@ -180,36 +304,9 @@ class _JourneyResultsScreenState extends State<JourneyResultsScreen> {
             const SizedBox(height: 12),
 
             Text(
-              trip['route_long_name'] ?? '',
-              style: const TextStyle(fontSize: 18),
-            ),
-
-            if (trip['trip_headsign'] != null)
-              Text(
-                'Direção: ${trip['trip_headsign']}',
-                style: const TextStyle(fontSize: 16),
-              ),
-
-            const SizedBox(height: 20),
-
-            Text(
-              'Partida: ${formatTime(trip['departure_time'], trip['service_date'])}',
-              style: const TextStyle(
-                fontSize: 23,
-                fontWeight: FontWeight.bold,
-                color: primary,
-              ),
-            ),
-
-            const SizedBox(height: 6),
-
-            Text(
-              'Chegada: ${formatTime(trip['arrival_time'], trip['service_date'])}',
-              style: const TextStyle(
-                fontSize: 23,
-                fontWeight: FontWeight.bold,
-                color: primary,
-              ),
+              durationText(trip),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 17),
             ),
 
             const SizedBox(height: 20),
@@ -218,16 +315,18 @@ class _JourneyResultsScreenState extends State<JourneyResultsScreen> {
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: statusColor.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: statusColor),
+                borderRadius: BorderRadius.circular(12),
               ),
               child: Row(
                 children: [
                   Icon(statusIcon, color: statusColor, size: 30),
+
                   const SizedBox(width: 12),
+
                   Expanded(
                     child: Text(
-                      statusText,
+                      fictional ? '$statusText (teste)' : statusText,
                       style: TextStyle(
                         color: statusColor,
                         fontSize: 18,
@@ -239,18 +338,86 @@ class _JourneyResultsScreenState extends State<JourneyResultsScreen> {
               ),
             ),
 
+            if (fictional)
+              const Padding(
+                padding: EdgeInsets.only(top: 10),
+                child: Text(
+                  'Informação fictícia de acessibilidade '
+                  'e transporte de bicicletas.',
+                  style: TextStyle(color: Color(0xFF854D0E), fontSize: 14),
+                ),
+              ),
+
             const SizedBox(height: 12),
 
             accessibilityItem(
-              'Paragem de partida',
-              trip['origin_accessibility'],
+              label: 'Embarque',
+              value: trip['origin_accessibility'],
+              itemIcon: Icons.location_on_outlined,
             ),
 
-            accessibilityItem('Veículo', trip['vehicle_accessibility']),
+            accessibilityItem(
+              label: 'Veículo',
+              value: trip['vehicle_accessibility'],
+              itemIcon: Icons.directions_bus,
+            ),
 
             accessibilityItem(
-              'Paragem de chegada',
-              trip['destination_accessibility'],
+              label: 'Desembarque',
+              value: trip['destination_accessibility'],
+              itemIcon: Icons.flag_outlined,
+            ),
+
+            accessibilityItem(
+              label: 'Bicicletas',
+              value: trip['bikes_allowed'],
+              itemIcon: Icons.pedal_bike,
+              bicycle: true,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget emptyResults() {
+    return Card(
+      color: Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          children: [
+            const Icon(Icons.search_off, size: 55, color: primary),
+
+            const SizedBox(height: 15),
+
+            const Text(
+              'Não foram encontradas viagens.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
+            ),
+
+            const SizedBox(height: 12),
+
+            Text(
+              widget.accessibility == 'only' || widget.bicycle
+                  ? 'Não existem viagens diretas que '
+                        'correspondam aos filtros selecionados.'
+                  : 'Não existem viagens diretas entre '
+                        'estas paragens no período pesquisado.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 17),
+            ),
+
+            const SizedBox(height: 20),
+
+            OutlinedButton.icon(
+              onPressed: () => Navigator.pop(context),
+              icon: const Icon(Icons.arrow_back),
+              label: const Text(
+                'Alterar pesquisa',
+                style: TextStyle(fontSize: 18),
+              ),
             ),
           ],
         ),
@@ -262,15 +429,18 @@ class _JourneyResultsScreenState extends State<JourneyResultsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF4F7FA),
+
       appBar: AppBar(
         title: const Text('Viagens disponíveis'),
         backgroundColor: primary,
         foregroundColor: Colors.white,
       ),
+
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 650),
+
             child: FutureBuilder<List<Map<String, dynamic>>>(
               future: journeys,
               builder: (context, snapshot) {
@@ -291,20 +461,35 @@ class _JourneyResultsScreenState extends State<JourneyResultsScreen> {
                 }
 
                 if (snapshot.hasError) {
-                  return ListView(
-                    padding: const EdgeInsets.all(24),
-                    children: [
-                      const Text(
-                        'Não foi possível procurar viagens.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 20),
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.error_outline,
+                            size: 50,
+                            color: Colors.red,
+                          ),
+
+                          const SizedBox(height: 15),
+
+                          const Text(
+                            'Não foi possível procurar viagens.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 20),
+                          ),
+
+                          const SizedBox(height: 15),
+
+                          ElevatedButton(
+                            onPressed: retry,
+                            child: const Text('Tentar novamente'),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 20),
-                      ElevatedButton(
-                        onPressed: retry,
-                        child: const Text('Tentar novamente'),
-                      ),
-                    ],
+                    ),
                   );
                 }
 
@@ -313,78 +498,65 @@ class _JourneyResultsScreenState extends State<JourneyResultsScreen> {
                 return ListView(
                   padding: const EdgeInsets.all(20),
                   children: [
-                    const Text(
-                      'A sua viagem',
-                      style: TextStyle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.bold,
-                        color: primary,
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFF3CD),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Text(
+                        'Modo de demonstração: horários '
+                        'históricos de 2025 e informação '
+                        'fictícia de acessibilidade. '
+                        'Não utilizar para viagens reais.',
+                        style: TextStyle(
+                          fontSize: 16,
+                          color: Color(0xFF854D0E),
+                        ),
                       ),
                     ),
 
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 20),
+
+                    const Text(
+                      'A sua viagem',
+                      style: TextStyle(
+                        color: primary,
+                        fontSize: 28,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+
+                    const SizedBox(height: 15),
 
                     Text(
                       'Partida: ${widget.origin.name}',
-                      style: const TextStyle(fontSize: 20),
+                      style: const TextStyle(fontSize: 19),
                     ),
 
                     const SizedBox(height: 8),
 
                     Text(
                       'Destino: ${widget.destination.name}',
-                      style: const TextStyle(fontSize: 20),
+                      style: const TextStyle(fontSize: 19),
                     ),
-
-                    const SizedBox(height: 16),
-
-                    const Text(
-                      'Horários previstos nas próximas 24 horas.',
-                      style: TextStyle(fontSize: 17),
-                    ),
-
-                    const SizedBox(height: 8),
-
-                    if (widget.accessible)
-                      const Text(
-                        'Viagens acessíveis apresentadas primeiro.',
-                        style: TextStyle(fontSize: 17),
-                      ),
 
                     const SizedBox(height: 20),
 
-                    if (data.isEmpty)
-                      const Card(
-                        child: Padding(
-                          padding: EdgeInsets.all(20),
-                          child: Text(
-                            'Não foram encontradas viagens diretas '
-                            'nas próximas 24 horas.',
-                            style: TextStyle(fontSize: 20),
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
+                    Text(
+                      '${data.length} viagens encontradas',
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
                       ),
-
-                    if (data.isNotEmpty)
-                      Text(
-                        '${data.length} resultados',
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-
-                    const SizedBox(height: 16),
-
-                    ...data.map(journeyCard),
-
-                    const Text(
-                      'A informação de acessibilidade é baseada '
-                      'nos dados disponibilizados pelos operadores. '
-                      'Não inclui obstáculos nos percursos pedonais.',
-                      style: TextStyle(fontSize: 16),
                     ),
+
+                    const SizedBox(height: 15),
+
+                    if (data.isEmpty)
+                      emptyResults()
+                    else
+                      ...data.map(journeyCard),
                   ],
                 );
               },
@@ -392,6 +564,7 @@ class _JourneyResultsScreenState extends State<JourneyResultsScreen> {
           ),
         ),
       ),
+
       bottomNavigationBar: const BottomNav(),
     );
   }

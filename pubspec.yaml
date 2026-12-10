@@ -38,7 +38,7 @@ dependencies:
   supabase_flutter: ^2.18.3
   flutter_map: ^8.4.0
   latlong2: ^0.10.1
-  geolocator: ^14.1.2
+  geolocator: ^14.2.0
   flutter_tts: ^4.2.5
   shared_preferences: ^2.5.6
 
