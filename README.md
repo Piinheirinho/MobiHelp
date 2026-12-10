@@ -1,51 +1,59 @@
 # MobiHelp — Instalação e execução
 
-## 1. Instalar o Flutter
+## Windows
 
-**Windows, Linux ou macOS:** instalar o Flutter seguindo as instruções em https://docs.flutter.dev/get-started/install e adicionar o Flutter ao PATH. Instalar também o Git e o Chrome.
+1. Instalar o [Git](https://git-scm.com/download/win) e o [Flutter SDK](https://docs.flutter.dev/install).
+2. Adicionar a pasta `flutter/bin` ao PATH do Windows.
+3. Instalar o Google Chrome.
+4. Abrir a pasta do projeto no VS Code e executar no terminal:
 
-**GitHub Codespaces:** abrir o repositório num Codespace e executar no terminal:
-
-```bash
-git clone https://github.com/flutter/flutter.git -b stable "$HOME/flutter"
-export PATH="$HOME/flutter/bin:$PATH"
-echo 'export PATH="$HOME/flutter/bin:$PATH"' >> ~/.bashrc
-```
-
-Se o Flutter já estiver instalado, ignorar este passo.
-
-Verificar a instalação:
-
-```bash
+```powershell
 flutter doctor
-```
-
-## 2. Instalar as dependências
-
-No computador, descarregar ou clonar o repositório e abrir a pasta do projeto no terminal. No Codespaces, utilizar o terminal do projeto.
-
-Na pasta que contém o ficheiro `pubspec.yaml`, executar:
-
-```bash
 flutter pub get
-```
-
-## 3. Executar a aplicação
-
-### No computador
-
-```bash
 flutter run -d chrome
 ```
 
-### No GitHub Codespaces
+## macOS
+
+1. Instalar o Git e o [Flutter SDK](https://docs.flutter.dev/install).
+2. Adicionar o Flutter ao PATH. Por exemplo, se estiver instalado em `~/flutter`:
 
 ```bash
+echo 'export PATH="$HOME/flutter/bin:$PATH"' >> ~/.zshrc
+source ~/.zshrc
+```
+
+3. Instalar o Google Chrome.
+4. Abrir o terminal na pasta do projeto e executar:
+
+```bash
+flutter doctor
+flutter pub get
+flutter run -d chrome
+```
+
+## GitHub Codespaces
+
+1. No repositório GitHub, selecionar **Code > Codespaces > Create codespace**.
+2. No terminal, instalar o Flutter (se ainda não estiver instalado):
+
+```bash
+git clone https://github.com/flutter/flutter.git -b stable "$HOME/flutter"
+echo 'export PATH="$HOME/flutter/bin:$PATH"' >> ~/.bashrc
+export PATH="$HOME/flutter/bin:$PATH"
+```
+
+3. Na pasta do projeto, executar:
+
+```bash
+flutter pub get
 flutter run -d web-server --web-hostname=0.0.0.0 --web-port=8080
 ```
 
-Abrir o separador **Ports**, localizar a porta **8080** e selecionar **Open in Browser**.
+4. Abrir o separador **Ports** e selecionar **Open in Browser** na porta `8080`.
 
-Para terminar a execução, pressionar `Ctrl + C` no terminal.
+## Parar a aplicação
 
-> A aplicação necessita de internet e da configuração existente do Supabase em `lib/config/supabase_config.dart`.
+Pressionar `Ctrl + C` no terminal.
+
+> Executar os comandos na pasta que contém o ficheiro `pubspec.yaml`. A ligação ao Supabase deve estar previamente configurada. É necessária uma ligação à Internet.
